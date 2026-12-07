@@ -1,0 +1,52 @@
+{
+  "name": "react-learning-modules-3-6",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "module_3/reliable-react-features",
+    "module_4/state-management",
+    "module_5/secure-course-dashboard",
+    "module_6/quality-testing-reliability"
+  ],
+  "scripts": {
+    "build:m3": "npm run build --workspace reliable-react-features",
+    "build:m4": "npm run build --workspace state-management",
+    "build:m5": "npm run build --workspace secure-course-dashboard",
+    "build:m6": "npm run build --workspace quality-testing-reliability",
+    "test:m6": "npm test --workspace quality-testing-reliability",
+    "check:all": "npm run build:m3 && npm run build:m4 && npm run build:m5 && npm run test:m5 && npm run build:m6 && npm run test:m6",
+    "test:m5": "npm test --workspace secure-course-dashboard"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "7.0.12",
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-query": "5.108.6",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "dompurify": "3.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.93.0",
+    "react-router": "8.5.3",
+    "react-window": "2.5.4",
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "26.1.0",
+    "msw": "3.0.9",
+    "oxlint": "1.97.0",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
