@@ -1,9 +1,17 @@
-import { Form, Link, useLoaderData } from 'react-router';
-import { can } from '../auth/permissions';
-import type { Course, User } from '../types';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useLoaderData, useLocation } from 'react-router';
+import { courseDetailOptions } from '../api/courseApi';
+import { Can } from '../auth/Can';
+import { paths } from '../paths';
 
 export function CourseDetailPage() {
-  const { course, user } = useLoaderData() as { course: Course; user: User };
+  const { courseId } = useLoaderData() as { courseId: string };
+  const location = useLocation();
+  const { data: course } = useQuery(courseDetailOptions(courseId));
+  const backTo =
+    (location.state as { backTo?: string } | null)?.backTo ?? paths.courses();
+
+  if (!course) return <main className="page">Loading…</main>;
 
   return (
     <main className="page">
@@ -11,7 +19,8 @@ export function CourseDetailPage() {
         <div>
           <h1>{course.title}</h1>
           <p>
-            {course.instructor} · {course.level} · {course.students} students
+            {course.instructorName} · ${course.price} · {course.startDate} →{' '}
+            {course.endDate}
           </p>
         </div>
         <span className={`badge badge-${course.status}`}>{course.status}</span>
@@ -19,29 +28,15 @@ export function CourseDetailPage() {
       <section className="card">
         <p>{course.description}</p>
         <div className="actions">
-          {can(user, 'course:update', course) ? (
+          <Can permission="course:update" resource={course}>
             <Link
               className="button button-primary"
-              to={`/courses/${course.id}/edit`}
+              to={paths.courseEdit(course.id)}
             >
               Edit
             </Link>
-          ) : null}
-          {can(user, 'course:delete', course) &&
-          course.status !== 'published' ? (
-            <Form
-              method="post"
-              onSubmit={(event) => {
-                if (!window.confirm('Delete this course?'))
-                  event.preventDefault();
-              }}
-            >
-              <button type="submit" className="button-danger">
-                Delete
-              </button>
-            </Form>
-          ) : null}
-          <Link className="button button-ghost" to="/courses">
+          </Can>
+          <Link className="button button-ghost" to={backTo}>
             Back to courses
           </Link>
         </div>

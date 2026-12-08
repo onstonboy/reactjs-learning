@@ -1,21 +1,25 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   Form,
   useActionData,
   useLoaderData,
   useNavigation,
 } from 'react-router';
-import type { Course } from '../types';
+import { courseDetailOptions } from '../api/courseApi';
 
 interface ActionData {
   errors?: Record<string, string>;
 }
 
 export function CourseFormPage() {
-  const data = useLoaderData() as { course?: Course };
+  const { courseId } = useLoaderData() as { courseId: string | null };
+  const { data: course } = useQuery({
+    ...courseDetailOptions(courseId ?? ''),
+    enabled: Boolean(courseId),
+  });
   const actionData = useActionData() as ActionData | undefined;
   const navigation = useNavigation();
-  const course = data.course;
-  const busy = navigation.state !== 'idle';
+  const submitting = navigation.state === 'submitting';
   const errors = actionData?.errors ?? {};
 
   return (
@@ -23,79 +27,22 @@ export function CourseFormPage() {
       <div className="page-header">
         <div>
           <h1>{course ? 'Edit course' : 'New course'}</h1>
-          <p>
-            Validation errors returned by the mock server action are mapped back
-            to fields.
-          </p>
+          <p>Server validation errors are mapped back to fields.</p>
         </div>
       </div>
       <section className="card">
         <Form method="post" className="form-grid">
-          <div className="grid grid-2">
-            <div className="field">
-              <label htmlFor="title">Title</label>
-              <input
-                id="title"
-                name="title"
-                defaultValue={course?.title ?? ''}
-                aria-describedby={errors.title ? 'title-error' : undefined}
-              />
-              {errors.title ? (
-                <span id="title-error" className="error-text">
-                  {errors.title}
-                </span>
-              ) : null}
-            </div>
-            <div className="field">
-              <label htmlFor="instructor">Instructor</label>
-              <input
-                id="instructor"
-                name="instructor"
-                defaultValue={course?.instructor ?? ''}
-              />
-              {errors.instructor ? (
-                <span className="error-text">{errors.instructor}</span>
-              ) : null}
-            </div>
-          </div>
-          <div className="grid grid-3">
-            <div className="field">
-              <label htmlFor="level">Level</label>
-              <select
-                id="level"
-                name="level"
-                defaultValue={course?.level ?? 'Beginner'}
-              >
-                <option>Beginner</option>
-                <option>Intermediate</option>
-                <option>Advanced</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="students">Students</label>
-              <input
-                id="students"
-                name="students"
-                type="number"
-                min="0"
-                defaultValue={course?.students ?? 0}
-              />
-              {errors.students ? (
-                <span className="error-text">{errors.students}</span>
-              ) : null}
-            </div>
-            <div className="field">
-              <label htmlFor="status">Status</label>
-              <select
-                id="status"
-                name="status"
-                defaultValue={course?.status ?? 'draft'}
-              >
-                <option value="draft">draft</option>
-                <option value="published">published</option>
-                <option value="archived">archived</option>
-              </select>
-            </div>
+          <div className="field">
+            <label htmlFor="title">Title</label>
+            <input
+              id="title"
+              name="title"
+              defaultValue={course?.title ?? ''}
+              aria-invalid={Boolean(errors.title)}
+            />
+            {errors.title ? (
+              <span className="error-text">{errors.title}</span>
+            ) : null}
           </div>
           <div className="field">
             <label htmlFor="description">Description</label>
@@ -103,14 +50,62 @@ export function CourseFormPage() {
               id="description"
               name="description"
               defaultValue={course?.description ?? ''}
+              aria-invalid={Boolean(errors.description)}
             />
             {errors.description ? (
               <span className="error-text">{errors.description}</span>
             ) : null}
           </div>
+          <div className="grid grid-3">
+            <div className="field">
+              <label htmlFor="price">Price</label>
+              <input
+                id="price"
+                name="price"
+                type="number"
+                min="0"
+                step="1"
+                defaultValue={course?.price ?? 0}
+                aria-invalid={Boolean(errors.price)}
+              />
+              {errors.price ? (
+                <span className="error-text">{errors.price}</span>
+              ) : null}
+            </div>
+            <div className="field">
+              <label htmlFor="startDate">Start date</label>
+              <input
+                id="startDate"
+                name="startDate"
+                type="date"
+                defaultValue={course?.startDate ?? ''}
+                aria-invalid={Boolean(errors.startDate)}
+              />
+              {errors.startDate ? (
+                <span className="error-text">{errors.startDate}</span>
+              ) : null}
+            </div>
+            <div className="field">
+              <label htmlFor="endDate">End date</label>
+              <input
+                id="endDate"
+                name="endDate"
+                type="date"
+                defaultValue={course?.endDate ?? ''}
+                aria-invalid={Boolean(errors.endDate)}
+              />
+              {errors.endDate ? (
+                <span className="error-text">{errors.endDate}</span>
+              ) : null}
+            </div>
+          </div>
           <div className="form-actions">
-            <button type="submit" className="button-primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Save course'}
+            <button
+              type="submit"
+              className="button-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Saving...' : 'Save course'}
             </button>
           </div>
         </Form>

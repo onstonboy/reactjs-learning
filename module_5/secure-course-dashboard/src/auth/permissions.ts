@@ -1,32 +1,47 @@
-import type { Course, User } from '../types';
+import type { Course, Role, User } from '../types';
 
 export type Permission =
-  'course:create' | 'course:update' | 'course:delete' | 'admin:access';
+  | 'course:create'
+  | 'course:update'
+  | 'course:delete'
+  | 'course:publish'
+  | 'user:manage';
+
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  admin: [
+    'course:create',
+    'course:update',
+    'course:delete',
+    'course:publish',
+    'user:manage',
+  ],
+  instructor: [
+    'course:create',
+    'course:update',
+    'course:delete',
+    'course:publish',
+  ],
+  student: [],
+};
 
 export function can(
   user: User | null,
   permission: Permission,
-  course?: Course,
+  resource?: Course,
 ): boolean {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  if (!ROLE_PERMISSIONS[user.role].includes(permission)) return false;
+  if (!resource) return true;
+  if (user.role === 'admin') {
+    if (permission === 'course:delete' && resource.status === 'published')
+      return false;
+    return true;
+  }
   if (user.role === 'instructor') {
-    if (permission === 'course:create') return true;
-    if (permission === 'course:update') return course?.ownerId === user.id;
-    return false;
+    if (resource.instructorId !== user.id) return false;
+    if (permission === 'course:delete' && resource.status === 'published')
+      return false;
+    return true;
   }
   return false;
-}
-
-export function getSafeRedirect(
-  value: FormDataEntryValue | null,
-  fallback = '/courses',
-) {
-  if (
-    typeof value !== 'string' ||
-    !value.startsWith('/') ||
-    value.startsWith('//')
-  )
-    return fallback;
-  return value;
 }

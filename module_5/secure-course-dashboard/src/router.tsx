@@ -1,172 +1,230 @@
 import { createBrowserRouter, redirect } from 'react-router';
 import type { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router';
-import { getCurrentUser, login, logout } from './api/authApi';
+import { z } from 'zod';
 import {
+  courseDetailOptions,
+  courseListOptions,
   createCourse,
   deleteCourse,
-  getCourse,
-  listCourses,
+  publishCourse,
+  unpublishCourse,
   updateCourse,
 } from './api/courseApi';
-import { can, getSafeRedirect } from './auth/permissions';
+import { ApiError } from './api/client';
+import { queryClient } from './api/queryClient';
+import { parseFilters } from './filters';
+import { paths } from './paths';
 import { AppLayout } from './pages/AppLayout';
-import { CourseDetailPage } from './pages/CourseDetailPage';
+import { AuthLayout } from './pages/AuthLayout';
 import { CoursesPage } from './pages/CoursesPage';
-import { NotFoundPage, RouteErrorBoundary } from './pages/ErrorPages';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
-import {
-  parseCourseFilters,
-  requirePermission,
-  requireUser,
-} from './routerSupport';
-import type { CourseInput } from './types';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { RouteErrorBoundary } from './pages/RouteErrorBoundary';
+import { RequireAuth } from './auth/RequireAuth';
+import { RequirePermission } from './auth/RequirePermission';
 
-async function rootLoader() {
-  return { user: await getCurrentUser() };
+export async function coursesLoader({ request }: LoaderFunctionArgs) {
+  const filters = parseFilters(new URL(request.url).searchParams);
+  try {
+    await queryClient.ensureQueryData(
+      courseListOptions(filters, request.signal),
+    );
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+  }
+  return null;
 }
 
-async function loginAction({ request }: ActionFunctionArgs) {
+export async function courseDetailLoader({
+  request,
+  params,
+}: LoaderFunctionArgs) {
+  const courseId = params.courseId ?? '';
+  if (!courseId) throw new Response('Course not found.', { status: 404 });
+  try {
+    await queryClient.ensureQueryData(
+      courseDetailOptions(courseId, request.signal),
+    );
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 404)
+        throw new Response('Course not found.', { status: 404 });
+      if (error.status !== 401) throw error;
+    } else {
+      throw error;
+    }
+  }
+  return { courseId };
+}
+
+export async function editCourseLoader(args: LoaderFunctionArgs) {
+  return courseDetailLoader(args);
+}
+
+export async function newCourseLoader() {
+  return { courseId: null };
+}
+
+async function invalidateCourses() {
+  await queryClient.invalidateQueries({ queryKey: ['courses'] });
+}
+
+export async function coursesAction({ request }: ActionFunctionArgs) {
   const formData = await request.formData();
-  const username = String(formData.get('username') ?? '');
-  const password = String(formData.get('password') ?? '');
+  const intent = String(formData.get('intent') ?? '');
+  const courseId = String(formData.get('courseId') ?? '');
   try {
-    await login(username, password);
-    return redirect(getSafeRedirect(formData.get('next')));
-  } catch (error: unknown) {
-    return { error: error instanceof Error ? error.message : 'Login failed.' };
-  }
-}
-
-async function logoutAction() {
-  await logout();
-  return redirect('/login');
-}
-
-async function coursesLoader({ request }: LoaderFunctionArgs) {
-  const user = await requireUser(request);
-  const filters = parseCourseFilters(request);
-  return { user, filters, courses: await listCourses(user, filters) };
-}
-
-async function courseDetailLoader({ request, params }: LoaderFunctionArgs) {
-  const user = await requireUser(request);
-  const course = await getCourse(user, params.courseId ?? '');
-  return { user, course };
-}
-
-async function newCourseLoader({ request }: LoaderFunctionArgs) {
-  await requirePermission(request, 'course:create');
-  return { course: null };
-}
-
-async function editCourseLoader({ request, params }: LoaderFunctionArgs) {
-  const user = await requireUser(request);
-  const course = await getCourse(user, params.courseId ?? '');
-  if (!can(user, 'course:update', course)) {
-    throw new Response('You do not have permission to edit this course.', {
-      status: 403,
-    });
-  }
-  return { user, course };
-}
-
-function readCourseInput(formData: FormData): CourseInput {
-  const level = String(formData.get('level') ?? 'Beginner');
-  const status = String(formData.get('status') ?? 'draft');
-  return {
-    title: String(formData.get('title') ?? ''),
-    instructor: String(formData.get('instructor') ?? ''),
-    level:
-      level === 'Intermediate' || level === 'Advanced' ? level : 'Beginner',
-    students: Number(formData.get('students') ?? 0),
-    status: status === 'published' || status === 'archived' ? status : 'draft',
-    description: String(formData.get('description') ?? ''),
-  };
-}
-
-async function saveCourseAction({ request, params }: ActionFunctionArgs) {
-  const user = await requireUser(request);
-  const input = readCourseInput(await request.formData());
-  try {
-    const saved = params.courseId
-      ? await updateCourse(user, params.courseId, input)
-      : await createCourse(user, input);
-    return redirect(`/courses/${saved.id}`);
-  } catch (error: unknown) {
-    if (typeof error === 'object' && error !== null && 'errors' in error) {
-      return { errors: (error as { errors: Record<string, string> }).errors };
+    if (intent === 'delete') {
+      await deleteCourse(courseId);
+    } else if (intent === 'publish') {
+      await publishCourse(courseId);
+    } else if (intent === 'unpublish') {
+      await unpublishCourse(courseId);
+    } else {
+      return { error: 'Unknown action.', status: 400 };
+    }
+    await invalidateCourses();
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { error: error.message, status: error.status };
     }
     throw error;
   }
 }
 
-async function deleteCourseAction({ request, params }: ActionFunctionArgs) {
-  const user = await requireUser(request);
-  await deleteCourse(user, params.courseId ?? '');
-  return redirect('/courses');
-}
+const courseInputSchema = z
+  .object({
+    title: z
+      .string()
+      .min(3, 'Title must be at least 3 characters')
+      .max(120, 'Title must be at most 120 characters'),
+    description: z
+      .string()
+      .max(500, 'Description must be at most 500 characters'),
+    price: z.coerce.number().min(0, 'Price cannot be negative'),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date is required'),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'End date is required'),
+  })
+  .refine((value) => value.endDate > value.startDate, {
+    path: ['endDate'],
+    message: 'End date must be after start date',
+  });
 
-async function adminLoader({ request }: LoaderFunctionArgs) {
-  await requirePermission(request, 'admin:access');
-  return null;
+export async function saveCourseAction({
+  request,
+  params,
+}: ActionFunctionArgs) {
+  const formData = await request.formData();
+  const parsed = courseInputSchema.safeParse({
+    title: formData.get('title'),
+    description: formData.get('description') ?? '',
+    price: formData.get('price'),
+    startDate: formData.get('startDate'),
+    endDate: formData.get('endDate'),
+  });
+  if (!parsed.success) {
+    const errors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? 'form');
+      if (!errors[key]) errors[key] = issue.message;
+    }
+    return { errors };
+  }
+  try {
+    const saved = params.courseId
+      ? await updateCourse(params.courseId, parsed.data)
+      : await createCourse(parsed.data);
+    await invalidateCourses();
+    return redirect(paths.course(saved.id));
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 422 && error.fieldErrors) {
+        return { errors: error.fieldErrors };
+      }
+      return { errors: { form: error.message } };
+    }
+    throw error;
+  }
 }
 
 export const router = createBrowserRouter([
   {
-    path: '/login',
-    element: <LoginPage />,
-    action: loginAction,
-    errorElement: <RouteErrorBoundary />,
+    element: <AuthLayout />,
+    children: [{ path: paths.login(), element: <LoginPage /> }],
   },
   {
-    path: '/logout',
-    action: logoutAction,
-  },
-  {
-    path: '/',
+    path: paths.home(),
     element: <AppLayout />,
-    loader: rootLoader,
     errorElement: <RouteErrorBoundary />,
     children: [
-      { index: true, loader: () => redirect('/courses') },
+      { index: true, element: <HomePage /> },
       {
-        path: 'courses',
-        element: <CoursesPage />,
-        loader: coursesLoader,
-        errorElement: <RouteErrorBoundary />,
-      },
-      {
-        path: 'courses/new',
-        loader: newCourseLoader,
-        action: saveCourseAction,
-        errorElement: <RouteErrorBoundary />,
-        lazy: async () => ({
-          Component: (await import('./pages/CourseFormPage')).CourseFormPage,
-        }),
-      },
-      {
-        path: 'courses/:courseId',
-        element: <CourseDetailPage />,
-        loader: courseDetailLoader,
-        action: deleteCourseAction,
-        errorElement: <RouteErrorBoundary />,
-      },
-      {
-        path: 'courses/:courseId/edit',
-        loader: editCourseLoader,
-        action: saveCourseAction,
-        errorElement: <RouteErrorBoundary />,
-        lazy: async () => ({
-          Component: (await import('./pages/CourseFormPage')).CourseFormPage,
-        }),
-      },
-      {
-        path: 'admin',
-        loader: adminLoader,
-        errorElement: <RouteErrorBoundary />,
-        lazy: async () => ({
-          Component: (await import('./pages/AdminPage')).AdminPage,
-        }),
+        element: <RequireAuth />,
+        children: [
+          {
+            path: 'courses',
+            errorElement: <RouteErrorBoundary />,
+            children: [
+              {
+                index: true,
+                element: <CoursesPage />,
+                loader: coursesLoader,
+                action: coursesAction,
+              },
+              {
+                element: <RequirePermission permission="course:create" />,
+                children: [
+                  {
+                    path: 'new',
+                    loader: newCourseLoader,
+                    action: saveCourseAction,
+                    lazy: async () => ({
+                      Component: (await import('./pages/CourseFormPage'))
+                        .CourseFormPage,
+                    }),
+                  },
+                ],
+              },
+              {
+                path: ':courseId',
+                loader: courseDetailLoader,
+                lazy: async () => ({
+                  Component: (await import('./pages/CourseDetailPage'))
+                    .CourseDetailPage,
+                }),
+              },
+              {
+                element: <RequirePermission permission="course:update" />,
+                children: [
+                  {
+                    path: ':courseId/edit',
+                    loader: editCourseLoader,
+                    action: saveCourseAction,
+                    lazy: async () => ({
+                      Component: (await import('./pages/CourseFormPage'))
+                        .CourseFormPage,
+                    }),
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            element: <RequirePermission permission="user:manage" />,
+            children: [
+              {
+                path: 'admin',
+                lazy: async () => ({
+                  Component: (await import('./pages/AdminPage')).AdminPage,
+                }),
+              },
+            ],
+          },
+        ],
       },
       { path: '*', element: <NotFoundPage /> },
     ],
