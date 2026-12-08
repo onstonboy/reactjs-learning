@@ -41,7 +41,6 @@ export function LoginPage() {
     try {
       const { user } = await login(values.email, values.password);
       setAuthenticated(user);
-      navigate(redirectTo, { replace: true });
     } catch (error) {
       const message =
         error instanceof ApiError && error.status === 429

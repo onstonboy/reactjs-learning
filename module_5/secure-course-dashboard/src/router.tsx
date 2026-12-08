@@ -24,6 +24,13 @@ import { RouteErrorBoundary } from './pages/RouteErrorBoundary';
 import { RequireAuth } from './auth/RequireAuth';
 import { RequirePermission } from './auth/RequirePermission';
 
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.message.includes('aborted'))
+  );
+}
+
 export async function coursesLoader({ request }: LoaderFunctionArgs) {
   const filters = parseFilters(new URL(request.url).searchParams);
   try {
@@ -47,6 +54,7 @@ export async function courseDetailLoader({
       courseDetailOptions(courseId, request.signal),
     );
   } catch (error) {
+    if (isAbortError(error)) return { courseId };
     if (error instanceof ApiError) {
       if (error.status === 404)
         throw new Response('Course not found.', { status: 404 });
