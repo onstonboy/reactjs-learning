@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { courseListOptions } from '../api/courseApi';
 import { Can } from '../auth/Can';
-import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { parseFilters, serializeFilters } from '../filters';
 import type { CourseFilters } from '../filters';
 import { paths } from '../paths';
@@ -38,21 +37,25 @@ export function CoursesPage() {
   );
 
   const [searchInput, setSearchInput] = useState(filters.q);
-  const [prevQ, setPrevQ] = useState(filters.q);
-  if (prevQ !== filters.q) {
-    setPrevQ(filters.q);
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+
+  // Khi URL đổi (ví dụ bấm Back), đồng bộ lại nội dung ô search
+  useEffect(() => {
     setSearchInput(filters.q);
-  }
-  const debouncedSearch = useDebouncedValue(searchInput, 400);
-  const queryRef = useRef(filters.q);
-  useEffect(() => {
-    queryRef.current = filters.q;
   }, [filters.q]);
-  useEffect(() => {
-    if (debouncedSearch !== queryRef.current) {
-      updateFilters({ q: debouncedSearch }, { replace: true });
-    }
-  }, [debouncedSearch, updateFilters]);
+
+  // Debounce viết search text vào URL, dùng replace để không spam history
+  function handleSearchChange(value: string) {
+    setSearchInput(value);
+    clearTimeout(searchTimeout.current);
+    searchTimeout.current = setTimeout(() => {
+      updateFilters({ q: value }, { replace: true });
+    }, 400);
+  }
+
+  useEffect(() => () => clearTimeout(searchTimeout.current), []);
 
   useEffect(() => {
     if (data && data.totalPages > 0 && filters.page > data.totalPages) {
@@ -119,7 +122,7 @@ export function CoursesPage() {
               <input
                 id="course-search"
                 value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
+                onChange={(event) => handleSearchChange(event.target.value)}
                 placeholder="Title or instructor"
               />
             </div>

@@ -46,9 +46,7 @@ async function refreshSession(): Promise<boolean> {
       .then((res) => res.ok)
       .catch(() => false)
       .finally(() => {
-        setTimeout(() => {
-          refreshPromise = null;
-        }, 0);
+        refreshPromise = null;
       });
   }
   return refreshPromise;

@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
@@ -32,10 +31,6 @@ const authChannel =
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     onSessionExpired(() => {
-      if (stateRef.current.status === 'authenticated') {
+      if (state.status === 'authenticated') {
         queryClient.clear();
         setState({
           status: 'unauthenticated',
@@ -61,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       }
     });
-  }, []);
+  }, [state.status]);
 
   useEffect(() => {
     if (!authChannel) return;

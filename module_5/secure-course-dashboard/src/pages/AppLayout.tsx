@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useNavigate, useNavigation } from 'react-router';
 import { useCan } from '../auth/useCan';
 import { useAuth } from '../auth/AuthProvider';
 import { paths } from '../paths';
-import { useNavigation } from 'react-router';
 
 export function AppLayout() {
   const { state, logout } = useAuth();

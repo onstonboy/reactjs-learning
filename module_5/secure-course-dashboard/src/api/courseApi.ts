@@ -6,16 +6,15 @@ import type {
   CourseListResponse,
 } from '../types';
 import type { CourseFilters } from '../filters';
-import { serializeFilters } from '../filters';
 import { apiFetch, ApiError } from './client';
 
 function courseQueryString(filters: CourseFilters) {
-  const params = serializeFilters(filters);
+  const params = new URLSearchParams();
+  if (filters.q) params.set('q', filters.q);
   params.set('status', filters.status);
   params.set('sort', filters.sort);
   params.set('order', filters.order);
   params.set('page', String(filters.page));
-  if (filters.q) params.set('q', filters.q);
   return params.toString();
 }
 
